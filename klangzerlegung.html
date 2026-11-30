@@ -496,6 +496,18 @@ if (typeof module !== "undefined") module.exports = KlangMath;  // für den Test
   for (const type of ["touchend", "click", "keydown"]) {
     document.addEventListener(type, () => { audioContext(); }, { capture: true, passive: true });
   }
+  // Safari weckt einen Audio-Kontext nach dem Verlassen der Seite oft nicht mehr auf (bleibt "interrupted").
+  // Deshalb beim Verlassen schließen; die nächste Berührung legt einen neuen an.
+  function dropAudio() {
+    if (!audio) return;
+    stop();
+    const old = audio;
+    audio = null;
+    old.close().catch(() => {});
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) dropAudio(); });
+  window.addEventListener("pagehide", dropAudio);
+  window.addEventListener("pageshow", e => { if (e.persisted) dropAudio(); });  // aus dem Zurück-Cache
 
   function play(x, onEnd) {
     stop();
