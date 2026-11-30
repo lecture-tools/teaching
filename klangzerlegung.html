@@ -480,11 +480,21 @@ if (typeof module !== "undefined") module.exports = KlangMath;  // für den Test
   let audio = null, playing = null;
   function audioContext() {
     if (!audio) {
+      // iPad/iPhone: sonst gilt Web Audio als "Umgebungsgeräusch" und bleibt im Stumm-Modus still (Safari ab 16.4)
+      if (navigator.audioSession) {
+        try { navigator.audioSession.type = "playback"; } catch (e) { /* ältere Browser */ }
+      }
       const AC = window.AudioContext || window.webkitAudioContext;
       audio = new AC();  // Abtastrate des Geräts; Puffer mit 44,1 kHz rechnet der Browser selbst um
     }
-    if (audio.state === "suspended") audio.resume();
+    // Safari kennt außer "suspended" auch "interrupted" (nach Anruf, Sperrbildschirm, App-Wechsel)
+    if (audio.state !== "running") audio.resume().catch(() => {});
     return audio;
+  }
+  // Safari gibt Ton nur nach einer echten Berührung frei (touchend/click, nicht pointerdown):
+  // bei jeder Berührung den Audio-Kontext anlegen bzw. wieder aufwecken.
+  for (const type of ["touchend", "click", "keydown"]) {
+    document.addEventListener(type, () => { audioContext(); }, { capture: true, passive: true });
   }
 
   function play(x, onEnd) {
@@ -495,7 +505,7 @@ if (typeof module !== "undefined") module.exports = KlangMath;  // für den Test
     src.buffer = buf;
     src.connect(ac.destination);
     src.onended = () => { if (playing === src) { playing = null; if (onEnd) onEnd(); } };
-    src.start();
+    src.start(ac.currentTime + 0.05);  // kurzer Vorlauf, falls der Kontext gerade erst aufwacht
     playing = src;
   }
   function stop() {
